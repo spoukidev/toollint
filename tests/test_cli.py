@@ -342,3 +342,11 @@ def test_text_report_escapes_control_chars_in_errors_and_skipped() -> None:
     assert "\x1b" not in out and "\x07" not in out
     assert "evil\\u{001B}]0;pwned\\u{0007}.json: error: bad \\u{001B}[2J input" in out
     assert "skip\\u{001B}[31m.json: skipped" in out
+
+
+def test_text_summary_does_not_claim_success_when_a_file_errors(tmp_path: Path) -> None:
+    bad = write(tmp_path / "mcp.json", "{not json")
+    code, out = run("scan", str(bad), "--isolated")
+    assert code == 2
+    assert "All checks passed" not in out
+    assert "No issues found, but 1 input could not be scanned." in out

@@ -70,6 +70,15 @@ def render_text(result: ScanResult, console: Console, *, show_fix: bool = True, 
 
     n = len(result.findings)
     files = len(result.documents)
+    if n == 0 and result.errors:
+        # Don't claim success when some inputs could not be read or parsed (exit code is 2).
+        n_err = len(result.errors)
+        msg = Text(
+            f"No issues found, but {n_err} input{'s' if n_err != 1 else ''} could not be scanned. ", style="bold red"
+        )
+        msg.append(f"({files} file{'s' if files != 1 else ''} scanned)", style="dim")
+        console.print(msg)
+        return
     if n == 0:
         msg = Text("All checks passed! ", style="bold green")
         msg.append(f"({files} file{'s' if files != 1 else ''} scanned)", style="dim")
