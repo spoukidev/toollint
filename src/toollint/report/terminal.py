@@ -53,14 +53,19 @@ def render_text(result: ScanResult, console: Console, *, show_fix: bool = True, 
 
     for e in result.errors:
         err = Text()
-        err.append(e.file, style="bold")
+        err.append(safe_display(e.file, limit=300), style="bold")
         err.append(": ")
         err.append("error", style="bold red")
-        err.append(f": {e.message}")
+        # Escape each line separately so multi-line parser errors (e.g. YAML) stay readable.
+        err.append(": " + "\n".join(safe_display(part, limit=2000) for part in e.message.splitlines()))
         console.print(err, soft_wrap=True, highlight=False)
     for s in result.skipped:
         console.print(
-            Text(f"{s}: skipped (not a recognized MCP config or tool definition file)", style="dim"), soft_wrap=True
+            Text(
+                f"{safe_display(s, limit=300)}: skipped (not a recognized MCP config or tool definition file)",
+                style="dim",
+            ),
+            soft_wrap=True,
         )
 
     n = len(result.findings)

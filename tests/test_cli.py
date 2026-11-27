@@ -319,3 +319,26 @@ def test_discover_candidates_per_platform(tmp_path: Path) -> None:
     assert any("Roaming" in p and p.endswith("Claude/claude_desktop_config.json") for p in win)
     linux = [p.as_posix() for _, p in candidate_paths(tmp_path, tmp_path, "linux", {})]
     assert any(p.endswith(".config/Claude/claude_desktop_config.json") for p in linux)
+
+
+def test_text_report_escapes_control_chars_in_errors_and_skipped() -> None:
+    # File paths and parser error messages can be attacker-controlled (a crafted
+    # filename in a scanned repo); they must not reach the terminal as raw escapes.
+    import io
+
+    from rich.console import Console
+
+    from toollint.engine import ScanResult
+    from toollint.model import FileError
+    from toollint.report.terminal import render_text
+
+    result = ScanResult(
+        errors=[FileError(file="evil\x1b]0;pwned\x07.json", message="bad \x1b[2J input")],
+        skipped=["skip\x1b[31m.json"],
+    )
+    buf = io.StringIO()
+    render_text(result, Console(file=buf, force_terminal=False, no_color=True, width=200))
+    out = buf.getvalue()
+    assert "\x1b" not in out and "\x07" not in out
+    assert "evil\\u{001B}]0;pwned\\u{0007}.json: error: bad \\u{001B}[2J input" in out
+    assert "skip\\u{001B}[31m.json: skipped" in out
