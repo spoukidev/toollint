@@ -49,13 +49,22 @@ class SecretMatch:
 
 
 def find_known_secrets(text: str) -> list[SecretMatch]:
+    """Return non-overlapping matches, preferring the earliest and then the longest.
+
+    A token can sit inside a longer secret (a Slack token at the end of a Slack
+    webhook URL). Keeping only the inner match would leave the rest of the outer
+    secret unredacted, so the longer match wins.
+    """
+    candidates = [
+        SecretMatch(pat, m.start(), m.end(), m.group(0)) for pat in PATTERNS for m in pat.regex.finditer(text)
+    ]
+    candidates.sort(key=lambda s: (s.start, -(s.end - s.start)))
     out: list[SecretMatch] = []
-    for pat in PATTERNS:
-        for m in pat.regex.finditer(text):
-            if any(o.start <= m.start() < o.end for o in out):
-                continue
-            out.append(SecretMatch(pat, m.start(), m.end(), m.group(0)))
-    return sorted(out, key=lambda s: s.start)
+    for c in candidates:
+        if out and c.start < out[-1].end:
+            continue
+        out.append(c)
+    return out
 
 
 def redact(value: str, keep: int = 4) -> str:

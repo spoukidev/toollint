@@ -44,3 +44,14 @@ def test_no_secret_is_printed(leaky_config: Path, fmt: str) -> None:
         needle = "FAKE\n" if secret.startswith("-----BEGIN") else secret
         assert needle not in result.output, f"{fmt} output leaked {secret[:6]}…"
     assert "redacted" in result.output
+
+
+def test_token_inside_longer_secret_is_redacted_once() -> None:
+    from toollint.secrets_patterns import find_known_secrets, redact_known_secrets
+
+    webhook = "https://hooks.slack.com/services/T0000/B0000/xoxb-1234567890-abcdefghij"
+    matches = find_known_secrets(f"url={webhook} end")
+    assert [m.pattern.id for m in matches] == ["slack-webhook"]
+    redacted = redact_known_secrets(f"url={webhook} end")
+    assert "T0000" not in redacted and "xoxb" not in redacted
+    assert redacted == "url=http…[redacted, 71 chars] end"
