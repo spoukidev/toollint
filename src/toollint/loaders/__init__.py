@@ -26,7 +26,7 @@ class LoadError(Exception):
 
 
 def _safe_error(msg: str) -> str:
-    from toollint.redact import redact_known_secrets
+    from toollint.secrets_patterns import redact_known_secrets
 
     return redact_known_secrets(msg)
 
