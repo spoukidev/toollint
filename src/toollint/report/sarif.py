@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from toollint import __version__
 from toollint.engine import ScanResult
@@ -45,6 +48,17 @@ def _rule_descriptor(rule: Any) -> dict[str, Any]:
     }
 
 
+def _artifact_location(file_ref: str) -> dict[str, Any]:
+    norm = file_ref.replace("\\", "/")
+    is_abs = norm.startswith("/") or bool(re.match(r"^[A-Za-z]:/", norm))
+    if is_abs:
+        try:
+            return {"uri": Path(file_ref).resolve().as_uri()}
+        except ValueError:
+            return {"uri": quote(norm, safe="/:")}
+    return {"uri": quote(norm, safe="/"), "uriBaseId": "%SRCROOT%"}
+
+
 def build_sarif(result: ScanResult) -> dict[str, Any]:
     rules = all_rules()
     index = {r.id: i for i, r in enumerate(rules)}
@@ -59,7 +73,7 @@ def build_sarif(result: ScanResult) -> dict[str, Any]:
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": {"uri": f.location.file, "uriBaseId": "%SRCROOT%"},
+                            "artifactLocation": _artifact_location(f.location.file),
                             "region": {"startLine": f.location.line, "startColumn": f.location.column},
                         },
                         "logicalLocations": [{"fullyQualifiedName": f.location.json_path, "kind": "member"}],

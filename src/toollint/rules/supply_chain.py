@@ -325,7 +325,14 @@ def _is_local(host: str | None) -> bool:
     if not host:
         return False
     h = host.lower().strip("[]")
-    return h in _LOCAL_HOSTS or h.endswith(".localhost") or h.startswith("127.")
+    if h in _LOCAL_HOSTS or h.endswith(".localhost"):
+        return True
+    try:
+        import ipaddress
+
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
 
 
 @register

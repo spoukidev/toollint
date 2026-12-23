@@ -36,10 +36,16 @@ def _tool_lists(data: Any) -> list[tuple[list[Any], JsonPath]]:
     return found
 
 
-def _params(schema: Any, path: JsonPath, prefix: str = "", depth: int = 0) -> list[Param]:
+def _params(schema: Any, path: JsonPath, prefix: str = "", depth: int = 0, seen: set[int] | None = None) -> list[Param]:
     out: list[Param] = []
     if depth > _MAX_SCHEMA_DEPTH or not isinstance(schema, dict):
         return out
+    if seen is None:
+        seen = set()
+    sid = id(schema)
+    if sid in seen:
+        return out
+    seen.add(sid)
     props = schema.get("properties")
     if isinstance(props, dict):
         for name, prop in props.items():
@@ -58,10 +64,10 @@ def _params(schema: Any, path: JsonPath, prefix: str = "", depth: int = 0) -> li
                     path=ppath,
                 )
             )
-            out.extend(_params(prop, ppath, f"{full}.", depth + 1))
+            out.extend(_params(prop, ppath, f"{full}.", depth + 1, seen))
             items = prop.get("items")
             if isinstance(items, dict):
-                out.extend(_params(items, ppath + ("items",), f"{full}[].", depth + 1))
+                out.extend(_params(items, ppath + ("items",), f"{full}[].", depth + 1, seen))
     return out
 
 

@@ -25,14 +25,22 @@ class LoadError(Exception):
     """The file exists but cannot be read or parsed."""
 
 
+def _safe_error(msg: str) -> str:
+    from toollint.secrets_patterns import redact_known_secrets
+
+    return redact_known_secrets(msg)
+
+
 def parse_text(text: str, suffix: str) -> tuple[Any, str]:
     if suffix in (".yaml", ".yml"):
         import yaml
 
         try:
             return yaml.safe_load(text), "yaml"
+        except RecursionError as exc:
+            raise LoadError("document is nested too deeply") from exc
         except yaml.YAMLError as exc:
-            raise LoadError(f"invalid YAML: {exc}") from exc
+            raise LoadError(_safe_error(f"invalid YAML: {exc}")) from exc
     try:
         return json.loads(text), "json"
     except RecursionError as exc:
@@ -46,7 +54,7 @@ def parse_text(text: str, suffix: str) -> tuple[Any, str]:
     except RecursionError as exc:
         raise LoadError("document is nested too deeply") from exc
     except ValueError as exc:
-        raise LoadError(f"invalid JSON/JSON5: {exc}") from exc
+        raise LoadError(_safe_error(f"invalid JSON/JSON5: {exc}")) from exc
 
 
 def load_document(path: Path, display_path: str | None = None) -> Document | None:
