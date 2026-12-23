@@ -63,12 +63,15 @@ class Document:
 
     @cached_property
     def line_ignores(self) -> dict[int, set[str]]:
-        """Line number -> suppressed codes (``{"*"}`` means every rule)."""
+        """Line number -> suppressed codes (``{"*"}`` means every rule), from comments only."""
         out: dict[int, set[str]] = {}
         if "toollint" not in self.text.lower():
             return out
         for lineno, line in enumerate(self.text.splitlines(), start=1):
-            m = _LINE_IGNORE_RE.search(line)
+            comment = _extract_comment(line, self.fmt)
+            if not comment:
+                continue
+            m = _LINE_IGNORE_RE.search(comment)
             if not m:
                 continue
             if m.group(1) is None or not m.group(1).strip():
@@ -76,6 +79,37 @@ class Document:
             else:
                 out[lineno] = {c.strip().upper() for c in m.group(1).split(",") if c.strip()}
         return out
+
+
+def _extract_comment(line: str, fmt: str) -> str:
+    """Return only comment text on ``line``, ignoring delimiters inside string literals."""
+    in_quote: str | None = None
+    escaped = False
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if in_quote is not None:
+            if escaped:
+                escaped = False
+            elif ch == "\\" and (fmt != "yaml" or in_quote == '"'):
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+            i += 1
+            continue
+        if fmt == "yaml":
+            if ch == "#" and (i == 0 or line[i - 1].isspace()):
+                return line[i + 1 :]
+        else:
+            if ch == "/" and i + 1 < n and line[i + 1] in ("/", "*"):
+                return line[i + 2 :]
+        i += 1
+    return ""
 
 
 def _as_codes(value: Any) -> set[str]:

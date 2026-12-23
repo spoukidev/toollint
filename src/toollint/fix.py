@@ -75,7 +75,7 @@ def plan_fixes(doc: Document, findings: list[Finding]) -> list[tuple[int, int, s
         prefix, _ = strip_auth_scheme(value)
         new_value = prefix + (style % var)
         if doc.fmt == "yaml":
-            replacement = json.dumps(new_value)
+            replacement = json.dumps(new_value) + ("\n" if original.endswith("\n") else "")
         elif original[0] == "'":
             replacement = "'" + new_value + "'"
         else:
@@ -88,6 +88,8 @@ def apply_fixes(doc: Document, findings: list[Finding], *, write_env_example: bo
     edits = plan_fixes(doc, findings)
     if not edits:
         return None
+    if doc.path.is_symlink():
+        raise ValueError(f"Refusing to write fixes through symlink: {doc.path}")
     text = doc.text
     for start, end, replacement, _ in edits:
         text = text[:start] + replacement + text[end:]
@@ -96,6 +98,8 @@ def apply_fixes(doc: Document, findings: list[Finding], *, write_env_example: bo
     env_path: Path | None = None
     if write_env_example:
         env_path = doc.path.parent / ".env.example"
+        if env_path.is_symlink():
+            raise ValueError(f"Refusing to write .env.example through symlink: {env_path}")
         existing = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
         have = {line.split("=", 1)[0].strip() for line in existing.splitlines() if "=" in line}
         missing = [v for v in variables if v not in have]

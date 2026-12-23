@@ -289,11 +289,14 @@ _DOCKER_VALUE_OPTS = {
 }  # fmt: skip
 
 
+_SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-fA-F]{64}$")
+
+
 def parse_image(ref: str) -> tuple[str, str | None, bool]:
-    """Return ``(name, tag_or_digest, pinned)``. A digest or an explicit non-latest tag counts as pinned."""
+    """Return ``(name, tag_or_digest, pinned)``. A valid sha256 digest or explicit non-latest tag counts as pinned."""
     if "@sha256:" in ref:
         name, digest = ref.split("@", 1)
-        return name, digest, True
+        return name, digest, bool(_SHA256_DIGEST_RE.match(digest))
     last = ref.rsplit("/", 1)[-1]
     if ":" in last:
         name, tag = ref.rsplit(":", 1)

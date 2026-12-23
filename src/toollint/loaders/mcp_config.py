@@ -109,11 +109,17 @@ def extract_servers(data: Any, source: str = "") -> tuple[list[Server], str | No
         _collect(data["context_servers"], ("context_servers",), servers)
         flavor = flavor or "context_servers"
 
-    # mcpServers anywhere (bounded depth), e.g. ~/.claude.json projects.*.mcpServers
+    # mcpServers anywhere (bounded depth, deduplicated against YAML alias bombs), e.g. ~/.claude.json
+    seen_nodes: set[int] = set()
+
     def search(node: Any, path: JsonPath, depth: int) -> None:
         nonlocal flavor
         if depth > _MAX_SEARCH_DEPTH or not isinstance(node, dict):
             return
+        nid = id(node)
+        if nid in seen_nodes:
+            return
+        seen_nodes.add(nid)
         for key, value in node.items():
             if key == "mcpServers" and isinstance(value, (dict, list)):
                 _collect(value, path + ("mcpServers",), servers)

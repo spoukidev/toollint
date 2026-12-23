@@ -87,7 +87,7 @@ _PSEUDO_TAG_RE = re.compile(
     re.IGNORECASE,
 )
 _HTML_COMMENT_RE = re.compile(r"<!--(.*?)(?:-->|$)", re.DOTALL)
-_PADDING_RE = re.compile(r"(?:[ \t]*\n){8,}|[ \t\u00a0]{60,}")
+_PADDING_RE = re.compile(r"(?:[ \t]*\r?\n){8,}|[ \t\u00a0]{60,}")
 
 
 @register

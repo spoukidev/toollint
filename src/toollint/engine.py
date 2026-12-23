@@ -70,7 +70,7 @@ def collect_files(
                 errors.append(FileError(file=target, message="glob matched no files"))
             for m in matches:
                 mp = Path(m)
-                if mp.is_file() and not _excluded(_display(mp, root), exclude):
+                if mp.is_file() and not _excluded(_display(mp, root), patterns):
                     add(mp, True)
             continue
         if p.is_dir():

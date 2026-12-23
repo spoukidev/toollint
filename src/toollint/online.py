@@ -14,10 +14,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from toollint import __version__
 from toollint.model import Server
 
 PROTOCOL_VERSION = "2025-06-18"
 MAX_PAGES = 20
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 
 class OnlineError(Exception):
@@ -26,7 +28,10 @@ class OnlineError(Exception):
 
 def _parse_body(resp: Any) -> dict[str, Any]:
     ctype = resp.headers.get("content-type", "")
-    text = resp.text
+    raw = resp.content
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise OnlineError(f"response exceeds {MAX_RESPONSE_BYTES // (1024 * 1024)} MiB limit")
+    text = raw.decode("utf-8", errors="replace")
     if "text/event-stream" in ctype:
         for line in text.splitlines():
             if line.startswith("data:"):
@@ -59,7 +64,8 @@ def list_tools(server: Server, *, timeout: float = 10.0, client: Any = None) -> 
         "Content-Type": "application/json",
         "MCP-Protocol-Version": PROTOCOL_VERSION,
     }
-    headers.update({k: v for k, v in server.headers.items() if "${" not in v})
+    if server.url.lower().startswith("https://"):
+        headers.update({k: v for k, v in server.headers.items() if "${" not in v})
     own = client is None
     http = client or httpx.Client(timeout=timeout, follow_redirects=False)
     try:
@@ -73,7 +79,7 @@ def list_tools(server: Server, *, timeout: float = 10.0, client: Any = None) -> 
                 "params": {
                     "protocolVersion": PROTOCOL_VERSION,
                     "capabilities": {},
-                    "clientInfo": {"name": "toollint", "version": "0.1.0"},
+                    "clientInfo": {"name": "toollint", "version": __version__},
                 },
             },
         )
@@ -122,7 +128,7 @@ def fetch_online_documents(docs: list[Any]) -> tuple[list[Any], list[tuple[str, 
     """Query every remote server in ``docs``; return ``(documents, errors)``."""
     from pathlib import Path
 
-    from toollint.loaders import load_text
+    from toollint.loaders import LoadError, load_text
 
     out: list[Any] = []
     errors: list[tuple[str, str]] = []
@@ -133,11 +139,13 @@ def fetch_online_documents(docs: list[Any]) -> tuple[list[Any], list[tuple[str, 
             label = f"{doc.display_path}#{server.name}"
             try:
                 tools = list_tools(server)
-            except OnlineError as exc:
+                text = json.dumps({"tools": tools}, indent=2, ensure_ascii=False)
+                if len(text.encode("utf-8")) > MAX_RESPONSE_BYTES:
+                    raise OnlineError("fetched tools/list exceeds size limit")
+                new = load_text(text, Path(f"{server.name}.tools.json"), f"{label} (online tools/list)")
+            except (OnlineError, LoadError) as exc:
                 errors.append((label, f"--online: {exc}"))
                 continue
-            text = json.dumps({"tools": tools}, indent=2, ensure_ascii=False)
-            new = load_text(text, Path(f"{server.name}.tools.json"), f"{label} (online tools/list)")
             if new is not None:
                 out.append(new)
     return out, errors
